@@ -385,6 +385,95 @@ app.get("/widget.js", (req, res) => {
   res.sendFile(path.join(__dirname, "widget.js"));
 });
 
+// Google Calendar authorization
+const { google } = require("googleapis");
+const googleCrypto = require("crypto");
+
+const googleRedirect =
+  "https://digital-doll-assistant.onrender.com/auth/google/callback";
+
+const googleAuthStates = new Map();
+
+function createGoogleOAuth() {
+  return new google.auth.OAuth2(
+    process.env.GOOGLE_CLIENT_ID,
+    process.env.GOOGLE_CLIENT_SECRET,
+    googleRedirect
+  );
+}
+
+app.get("/auth/google", (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.send(`
+    <h2>Digital Doll Assistant</h2>
+    <h3>Connect Google Calendar</h3>
+    <form method="POST" action="/auth/google">
+      <input type="password" name="adminKey"
+        placeholder="Administrator password" required>
+      <button type="submit">Connect Google Calendar</button>
+    </form>
+  `);
+});
+
+app.post("/auth/google", (req, res) => {
+  const expected = process.env.GOOGLE_AUTH_ADMIN_KEY;
+  const supplied = String(req.body.adminKey || "");
+
+  if (!expected || !supplied ||
+      !googleCrypto.timingSafeEqual(
+        googleCrypto.createHash("sha256").update(expected).digest(),
+        googleCrypto.createHash("sha256").update(supplied).digest()
+      )) {
+    return res.status(403).send("Access denied.");
+  }
+
+  const state = googleCrypto.randomBytes(32).toString("hex");
+  googleAuthStates.set(state, Date.now() + 600000);
+
+  const oauth = createGoogleOAuth();
+
+  res.redirect(oauth.generateAuthUrl({
+    access_type: "offline",
+    prompt: "consent",
+    state: state,
+    scope: [
+      "https://www.googleapis.com/auth/calendar.events",
+      "https://www.googleapis.com/auth/calendar.freebusy"
+    ]
+  }));
+});
+
+app.get("/auth/google/callback", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+
+  const state = String(req.query.state || "");
+  const expires = googleAuthStates.get(state);
+  googleAuthStates.delete(state);
+
+  if (!expires || Date.now() > expires || !req.query.code) {
+    return res.status(400).send("Authorization expired or denied.");
+  }
+
+  try {
+    const oauth = createGoogleOAuth();
+    const { tokens } = await oauth.getToken(String(req.query.code));
+
+    if (!tokens.refresh_token) {
+      return res.send("No refresh token received.");
+    }
+
+    res.type("text/plain").send(
+      "Google Calendar authorized successfully.\n\n" +
+      "Copy this refresh token into Render:\n\n" +
+      tokens.refresh_token
+    );
+  } catch (error) {
+    res.status(500).send("Google authorization failed.");
+  }
+});
+
+// End Google Calendar authorization
+
 app.listen(PORT, () => {
   console.log(`Digital Doll Assistant is running on port ${PORT}`);
 });
