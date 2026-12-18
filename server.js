@@ -468,7 +468,11 @@ app.get("/auth/google/callback", async (req, res) => {
       tokens.refresh_token
     );
   } catch (error) {
-    res.status(500).send("Google authorization failed.");
+    
+const reason = error.response?.data?.error;
+const knownErrors = ["invalid_client", "invalid_grant", "redirect_uri_mismatch", "unauthorized_client", "invalid_request"];
+res.status(500).send("Google authorization failed: " + (knownErrors.includes(reason) ? reason : "unknown_error"));
+
   }
 });
 
