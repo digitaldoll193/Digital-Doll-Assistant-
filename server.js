@@ -477,7 +477,54 @@ res.status(500).send("Google authorization failed: " + (knownErrors.includes(rea
 });
 
 // End Google Calendar authorization
+app.post("/api/calendar/test", async (req, res) => {
+  const expected = process.env.GOOGLE_AUTH_ADMIN_KEY;
+  const supplied = String(req.body?.adminKey || "");
 
+  if (!expected || !supplied ||
+      !googleCrypto.timingSafeEqual(
+        googleCrypto.createHash("sha256").update(expected).digest(),
+        googleCrypto.createHash("sha256").update(supplied).digest()
+      )) {
+    return res.status(403).json({ ok: false });
+  }
+
+  try {
+    const oauth = createGoogleOAuth();
+
+    if (!process.env.GOOGLE_REFRESH_TOKEN) {
+      return res.status(503).json({
+        ok: false,
+        message: "Refresh token missing."
+      });
+    }
+
+    oauth.setCredentials({
+      refresh_token: process.env.GOOGLE_REFRESH_TOKEN
+    });
+
+    const calendar = google.calendar({
+      version: "v3",
+      auth: oauth
+    });
+
+    await calendar.events.list({
+      calendarId: "primary",
+      maxResults: 1
+    });
+
+    res.json({
+      ok: true,
+      message: "Google Calendar connected successfully."
+    });
+
+  } catch (error) {
+    res.status(500).json({
+      ok: false,
+      message: "Calendar connection failed."
+    });
+  }
+});
 app.listen(PORT, () => {
   console.log(`Digital Doll Assistant is running on port ${PORT}`);
 });
