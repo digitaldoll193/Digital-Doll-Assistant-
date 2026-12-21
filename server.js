@@ -523,8 +523,21 @@ app.post("/api/calendar/test", async (req, res) => {
       ok: false,
       message: "Calendar connection failed."
     });
-  }
+      }
+}); 
+  app.get("/api/calendar/test", (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.send(`
+    <h2>Digital Doll Assistant</h2>
+    <h3>Google Calendar Connection Test</h3>
+    <form method="POST" action="/api/calendar/test">
+      <input type="password" name="adminKey"
+        placeholder="Administrator password" required>
+      <button type="submit">Test Connection</button>
+    </form>
+  `);
 });
+
 app.listen(PORT, () => {
   console.log(`Digital Doll Assistant is running on port ${PORT}`);
 });
