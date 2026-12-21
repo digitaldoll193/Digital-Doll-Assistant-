@@ -208,7 +208,34 @@ app.post("/api/chat", async (req, res) => {
 
     conversation.messages.push({ role: "user", content: message });
     trimConversation(conversation);
+    if (clientId === "digital-doll-assistant" &&
+        message.startsWith("CONFIRM BOOKING |")) {
+    
+      const [, start, name, email] = message.split("|").map(s => s.trim());
 
+      try {
+        const booking = await createDDAAppointment({
+          start,
+          name,
+          email
+        });
+
+        if (!booking.ok || !booking.eventId) {
+          return res.json({
+            reply: "Your appointment was not confirmed. Please try another time."
+          });
+        }
+
+        return res.json({
+          reply: "Your appointment is confirmed." +
+            (booking.meetLink ? " Google Meet: " + booking.meetLink : "")
+        });
+      } catch (error) {
+        return res.json({
+          reply: "Unable to confirm your appointment. Please check your details or select another time."
+        });
+      }
+    }
     const clientPrompt = SYSTEM_PROMPT + "\n\nCLIENT CONFIGURATION:\n" + JSON.stringify(client);
 
     const completion = await openai.chat.completions.create({
@@ -537,7 +564,135 @@ app.post("/api/calendar/test", async (req, res) => {
     </form>
   `);
 });
+// Digital Doll Assistant appointment booking
 
+const DDA_CALENDAR_ID = "bookingdigitaldollassistant@gmail.com";
+const DDA_TIME_ZONE = "America/New_York";
+
+function getBookingCalendar() {
+  const oauth = createGoogleOAuth();
+
+  if (!process.env.GOOGLE_REFRESH_TOKEN) {
+    throw new Error("Google refresh token missing.");
+  }
+
+  oauth.setCredentials({
+    refresh_token: process.env.GOOGLE_REFRESH_TOKEN
+  });
+
+  return google.calendar({
+    version: "v3",
+    auth: oauth
+  });
+}
+
+let bookingQueue = Promise.resolve();
+
+function createDDAAppointment(details) {
+  const task = bookingQueue.then(async () => {
+    const start = new Date(details.start);
+
+    if (Number.isNaN(start.getTime()) ||
+        start.getTime() <= Date.now()) {
+      throw new Error("Invalid appointment time.");
+    }
+
+    const local = new Intl.DateTimeFormat("en-US", {
+      timeZone: DDA_TIME_ZONE,
+      weekday: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+      second: "2-digit"
+    }).formatToParts(start);
+
+    const parts = Object.fromEntries(
+      local.map(p => [p.type, p.value])
+    );
+
+    const hour = Number(parts.hour);
+    const minute = Number(parts.minute);
+
+    if (!["Mon", "Tue", "Wed", "Thu", "Fri"]
+        .includes(parts.weekday) ||
+        hour < 9 || hour >= 13 ||
+        ![0, 30].includes(minute) ||
+        Number(parts.second) !== 0 ||
+        start.getMilliseconds() !== 0) {
+      throw new Error("Outside consultation hours.");
+    }
+
+    const name = String(details.name || "").trim();
+    const email = String(details.email || "").trim();
+
+    if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new Error("Valid name and email required.");
+    }
+
+    const end = new Date(start.getTime() + 30 * 60000);
+    const calendar = getBookingCalendar();
+
+    const availability = await calendar.freebusy.query({
+      requestBody: {
+        timeMin: start.toISOString(),
+        timeMax: end.toISOString(),
+        timeZone: DDA_TIME_ZONE,
+        items: [{ id: DDA_CALENDAR_ID }]
+      }
+    });
+
+    const result =
+      availability.data.calendars?.[DDA_CALENDAR_ID];
+
+    if (!result || result.errors?.length ||
+        !Array.isArray(result.busy)) {
+      throw new Error("Unable to verify availability.");
+    }
+
+    if (result.busy.length > 0) {
+      throw new Error("Appointment time unavailable.");
+    }
+
+    const event = await calendar.events.insert({
+      calendarId: DDA_CALENDAR_ID,
+      conferenceDataVersion: 1,
+      sendUpdates: "all",
+      requestBody: {
+        summary: "Digital Doll Assistant - Free Consultation",
+        description: "Consultation with " + name,
+        start: {
+          dateTime: start.toISOString(),
+          timeZone: DDA_TIME_ZONE
+        },
+        end: {
+          dateTime: end.toISOString(),
+          timeZone: DDA_TIME_ZONE
+        },
+        attendees: [{ email }],
+        guestsCanInviteOthers: false,
+        conferenceData: {
+          createRequest: {
+            requestId: googleCrypto.randomUUID(),
+            conferenceSolutionKey: {
+              type: "hangoutsMeet"
+            }
+          }
+        }
+      }
+    });
+
+    return {
+      ok: true,
+      eventId: event.data.id,
+      start: start.toISOString(),
+      end: end.toISOString(),
+      meetLink: event.data.hangoutLink || null
+    };
+  });
+
+  bookingQueue = task.catch(() => {});
+  return task;
+}
 app.listen(PORT, () => {
   console.log(`Digital Doll Assistant is running on port ${PORT}`);
 });
