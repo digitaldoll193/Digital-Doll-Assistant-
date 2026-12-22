@@ -119,17 +119,99 @@
 <input class="dda-input" type="time" name="appointmentTime" />
    <button class="dda-submit" type="submit">Send My Request</button>
     `;
-    form.onsubmit=async function(e){
-      e.preventDefault();
-      const data=Object.fromEntries(new FormData(form).entries());
-      await fetch(apiBase + "/api/leads", {
-        method:"POST",
-        headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({...data, source:"Digital Doll Website Chat"})
+    form.onsubmit = async function(e) {
+  e.preventDefault();
+
+  const data = Object.fromEntries(
+    new FormData(form).entries()
+  );
+
+  const button = form.querySelector("button");
+  button.disabled = true;
+  button.textContent = "Processing...";
+
+  let leadSaved = false;
+
+  try {
+    const lead = await fetch(apiBase + "/api/leads", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        ...data,
+        clientId,
+        source: "Digital Doll Website Chat"
+      })
+    });
+
+    if (!lead.ok) {
+      throw new Error("Lead submission failed");
+    }
+
+    leadSaved = true;
+
+    if (
+      clientId === "digital-doll-assistant" &&
+      data.appointmentDate &&
+      data.appointmentTime
+    ) {
+      const start = data.appointmentDate + "T" +
+        data.appointmentTime + ":00";
+
+      const utc = new Date(start + "Z");
+      const eastern = new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/New_York",
+        timeZoneName: "shortOffset"
+      }).formatToParts(utc);
+
+      const zone = eastern.find(
+        p => p.type === "timeZoneName"
+      ).value;
+
+      const offset = zone === "GMT-4"
+        ? "-04:00" : "-05:00";
+
+      const booking = await fetch(apiBase + "/api/chat", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          clientId,
+          message: [
+            "CONFIRM BOOKING",
+            start + offset,
+            data.name.replace(/\|/g, ""),
+            data.email.replace(/\|/g, "")
+          ].join(" | ")
+        })
       });
+
+      if (!booking.ok) {
+        throw new Error("Booking failed");
+      }
+
+      const result = await booking.json();
       form.remove();
-      ai(`✅ Thank you, <strong>${data.name}</strong>! Your request has been captured. Our team will follow up soon.`);
-    };
+
+      ai(String(result.reply || "Booking not confirmed.")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;"));
+
+    } else {
+      form.remove();
+      ai("Thank you! Your request has been captured. Our team will follow up soon.");
+    }
+
+  } catch (error) {
+    if (leadSaved) {
+      form.remove();
+      ai("Your request was saved, but your appointment could not be verified. Our team will follow up.");
+    } else {
+      ai("Unable to submit your request. Please try again.");
+      button.disabled = false;
+      button.textContent = "Send My Request";
+    }
+  }
+};
     body.appendChild(form);
     scrollBottom();
   }
