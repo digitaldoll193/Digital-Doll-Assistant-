@@ -231,6 +231,7 @@ app.post("/api/chat", async (req, res) => {
             (booking.meetLink ? " Google Meet: " + booking.meetLink : "")
         });
       } catch (error) {
+        console.error("CALENDAR_BOOKING_ERROR", error.name, error.code, error.response?.status);
         return res.json({
           reply: "Unable to confirm your appointment. Please check your details or select another time."
         });
