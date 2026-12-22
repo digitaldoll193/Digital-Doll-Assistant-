@@ -221,7 +221,7 @@ app.post("/api/chat", async (req, res) => {
         });
 
         if (!booking.ok || !booking.eventId) {
-          return res.json({ppl
+          return res.json({
             reply: "Your appointment was not confirmed. Please try another time."
           });
         }
