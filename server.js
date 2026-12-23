@@ -237,7 +237,7 @@ app.post("/api/chat", async (req, res) => {
         });
       }
     }
-    const clientPrompt = SYSTEM_PROMPT + "\n\nCLIENT CONFIGURATION:\n" + JSON.stringify(client);
+    const clientPrompt = SYSTEM_PROMPT + "\n\nCURRENT DATE AND TIME (Eastern Time): " + new Date().toLocaleString("en-US", { timeZone: "America/New_York", dateStyle: "full", timeStyle: "long" }) + "\nUse this current date and time for all date-related questions. Never guess the current year.\n\nCLIENT CONFIGURATION:\n" + JSON.stringify(client);
 
     const completion = await openai.chat.completions.create({
       model: process.env.OPENAI_MODEL || "gpt-4o-mini",
