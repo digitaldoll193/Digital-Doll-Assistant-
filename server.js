@@ -547,6 +547,7 @@ app.post("/api/calendar/test", async (req, res) => {
     });
 
   } catch (error) {
+    console.error("CALENDAR_TEST_ERROR", error.response?.status, error.response?.data?.error === "invalid_grant" ? "invalid_grant" : "Check calendar configuration");
     res.status(500).json({
       ok: false,
       message: "Calendar connection failed."
