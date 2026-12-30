@@ -4,6 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const OpenAI = require("openai");
 const nodemailer = require("nodemailer");
+const { createManagementToken, verifyManagementToken } = require("./appointment-management");
 const app = express();
 const PORT = process.env.PORT || 3000;
 
