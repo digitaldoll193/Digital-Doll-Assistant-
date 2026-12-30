@@ -696,6 +696,67 @@ function createDDAAppointment(details) {
   bookingQueue = task.catch(() => {});
   return task;
 }
+app.post("/api/appointments/cancel", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+
+  const token = verifyManagementToken(req.body?.token);
+
+  if (!token) {
+    return res.status(403).json({
+      ok: false,
+      message: "Invalid or expired appointment link."
+    });
+  }
+
+  const task = bookingQueue.then(async () => {
+    const calendar = getBookingCalendar();
+
+    const event = await calendar.events.get({
+      calendarId: DDA_CALENDAR_ID,
+      eventId: token.eventId
+    });
+
+    const start = Date.parse(event.data.start?.dateTime);
+
+    if (
+      event.data.status === "cancelled" ||
+      !Number.isFinite(start) ||
+      start <= Date.now()
+    ) {
+      return res.status(409).json({
+        ok: false,
+        message: "This appointment cannot be cancelled."
+      });
+    }
+
+    await calendar.events.delete({
+      calendarId: DDA_CALENDAR_ID,
+      eventId: token.eventId,
+      sendUpdates: "all"
+    });
+
+    return res.json({
+      ok: true,
+      message: "Your appointment has been cancelled."
+    });
+  });
+
+  bookingQueue = task.catch(() => {});
+
+  try {
+    await task;
+  } catch (error) {
+    console.error(
+      "APPOINTMENT_CANCEL_ERROR",
+      error.response?.status
+    );
+
+    return res.status(500).json({
+      ok: false,
+      message: "Unable to cancel your appointment."
+    });
+  }
+});
 app.listen(PORT, () => {
   console.log(`Digital Doll Assistant is running on port ${PORT}`);
 });
