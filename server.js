@@ -227,10 +227,20 @@ app.post("/api/chat", async (req, res) => {
           });
         }
 
-        return res.json({
-          reply: "Your appointment is confirmed." +
-            (booking.meetLink ? " Google Meet: " + booking.meetLink : "")
-        });
+        let managementLink = "";
+
+try {
+  const token = createManagementToken(booking.eventId);
+  managementLink = " Cancel appointment: https://digital-doll-assistant.onrender.com/manage-appointment.html?token=" + encodeURIComponent(token);
+} catch {
+  console.error("MANAGEMENT_LINK_ERROR");
+}
+
+return res.json({
+  reply: "Your appointment is confirmed." +
+    (booking.meetLink ? " Google Meet: " + booking.meetLink : "") +
+    managementLink
+});
       } catch (error) {
         console.error("CALENDAR_BOOKING_ERROR", error.name, error.code, error.response?.status);
         return res.json({
