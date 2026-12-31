@@ -1,0 +1,109 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Manage Appointment | Digital Doll Assistant</title>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #080f20;
+  color: white;
+  padding: 24px;
+}
+.container {
+  max-width: 480px;
+  margin: 50px auto;
+  background: #131e35;
+  padding: 28px;
+  border-radius: 18px;
+  text-align: center;
+}
+h1 { color: #69d5ff; }
+button {
+  width: 100%;
+  padding: 15px;
+  border: none;
+  border-radius: 10px;
+  background: #b91c1c;
+  color: white;
+  font-size: 16px;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#status {
+  margin-top: 20px;
+  line-height: 1.6;
+}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>Digital Doll Assistant</h1>
+<h2>Manage Your Appointment</h2>
+<p>The AI Employee That Works While You Sleep</p>
+<p>Use the button below to cancel your consultation.</p>
+<button id="cancel" disabled>Cancel Appointment</button>
+<p id="status" role="status"></p>
+</div>
+<script>
+const token = new URLSearchParams(
+  window.location.search
+).get("token");
+
+const button = document.getElementById("cancel");
+const status = document.getElementById("status");
+
+if (!token) {
+  status.textContent =
+    "Invalid or missing appointment link.";
+} else {
+  button.disabled = false;
+}
+
+button.addEventListener("click", async () => {
+  if (!token) return;
+
+  if (!confirm("Are you sure you want to cancel your appointment?")) {
+    return;
+  }
+
+  button.disabled = true;
+  status.textContent = "Cancelling your appointment...";
+
+  try {
+    const response = await fetch(
+      "/api/appointments/cancel",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ token })
+      }
+    );
+
+    const data = await response.json();
+
+    if (response.ok && data.ok) {
+      status.textContent =
+        "Your appointment has been successfully cancelled.";
+    } else {
+      status.textContent =
+        data.message || "Unable to cancel appointment.";
+      button.disabled = false;
+    }
+  } catch {
+    status.textContent =
+      "Connection error. Please try again.";
+    button.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
